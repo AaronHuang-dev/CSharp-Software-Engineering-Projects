@@ -2,7 +2,7 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Formula", "Formula\Formula.csproj", "{F887B656-8FF7-400C-A566-56131B263EAE}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FormulaTests", "..\..\..\OneDrive\文件\ps2\ps2\FormulaTests\FormulaTests.csproj", "{F32FCB42-F859-488C-A0DA-1B6A9842D60C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FormulaTests", "FormulaTests\FormulaTests.csproj", "{67E7677B-2C2C-458B-95DA-2C16E1E774C7}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -14,9 +14,9 @@ Global
 		{F887B656-8FF7-400C-A566-56131B263EAE}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F887B656-8FF7-400C-A566-56131B263EAE}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F887B656-8FF7-400C-A566-56131B263EAE}.Release|Any CPU.Build.0 = Release|Any CPU
-		{F32FCB42-F859-488C-A0DA-1B6A9842D60C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{F32FCB42-F859-488C-A0DA-1B6A9842D60C}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{F32FCB42-F859-488C-A0DA-1B6A9842D60C}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{F32FCB42-F859-488C-A0DA-1B6A9842D60C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{67E7677B-2C2C-458B-95DA-2C16E1E774C7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{67E7677B-2C2C-458B-95DA-2C16E1E774C7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{67E7677B-2C2C-458B-95DA-2C16E1E774C7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{67E7677B-2C2C-458B-95DA-2C16E1E774C7}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

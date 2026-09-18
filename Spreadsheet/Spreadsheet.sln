@@ -4,6 +4,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Formula", "Formula\Formula.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FormulaTests", "FormulaTests\FormulaTests.csproj", "{67E7677B-2C2C-458B-95DA-2C16E1E774C7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DependencyGraph", "DependencyGraph\DependencyGraph.csproj", "{B9D76372-E710-4EB1-91EB-9F163458BBC1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DependencyGraphTests", "DependencyGraphTests\DependencyGraphTests.csproj", "{49131FE0-2A26-4846-A3C7-D762BE4D613B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -18,5 +22,13 @@ Global
 		{67E7677B-2C2C-458B-95DA-2C16E1E774C7}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{67E7677B-2C2C-458B-95DA-2C16E1E774C7}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{67E7677B-2C2C-458B-95DA-2C16E1E774C7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B9D76372-E710-4EB1-91EB-9F163458BBC1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B9D76372-E710-4EB1-91EB-9F163458BBC1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B9D76372-E710-4EB1-91EB-9F163458BBC1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B9D76372-E710-4EB1-91EB-9F163458BBC1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{49131FE0-2A26-4846-A3C7-D762BE4D613B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{49131FE0-2A26-4846-A3C7-D762BE4D613B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{49131FE0-2A26-4846-A3C7-D762BE4D613B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{49131FE0-2A26-4846-A3C7-D762BE4D613B}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

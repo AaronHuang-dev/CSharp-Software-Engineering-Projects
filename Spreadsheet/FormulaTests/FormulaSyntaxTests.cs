@@ -109,7 +109,6 @@ public class FormulaSyntaxTests {
         Assert.Throws<FormulaFormatException>(() => _ = new Formula("+5 + 5"));
     }
 
-
     // ==================== Last Token Rule ====================
     
     [TestMethod]
@@ -124,7 +123,7 @@ public class FormulaSyntaxTests {
         Assert.Throws<FormulaFormatException>(() => _ = new Formula("5 + 5+"));
     }
 
-// ==================== Parenthesis/Operator Following Rule ====================
+    // ==================== Parenthesis/Operator Following Rule ====================
 
     /// <summary>
     ///   A number may follow an opening parenthesis.

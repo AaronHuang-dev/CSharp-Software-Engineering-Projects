@@ -11,18 +11,18 @@ using Formula; // Change this using statement to use different formula implement
 /// <summary>
 ///   <para>
 ///     Unit tests for the five PS4 additions to <see cref="Formula"/> that are
-///     not covered by the official <c>PS2GradingTests.cs</c>, which focuses on
-///     the constructor, <c>GetVariables</c>, and <c>ToString</c>.
+///     NOT covered by the official <c>PS2GradingTests.cs</c> (which only tests
+///     the PS2-era constructor, <c>GetVariables</c>, and <c>ToString</c>):
+///     <see cref="Formula.Equals(object?)"/>, <c>operator ==</c>, <c>operator !=</c>,
+///     <see cref="Formula.GetHashCode"/>, and <see cref="Formula.Evaluate(Lookup)"/>.
 ///   </para>
 ///   <para>
-///     These tests cover <see cref="Formula.Equals(object?)"/>, <c>operator ==</c>,
-///     <c>operator !=</c>, <see cref="Formula.GetHashCode"/>, and
-///     <see cref="Formula.Evaluate(Lookup)"/>.
-///   </para>
-///   <para>
-///     The test cases check canonical-form equality, null handling, operator
-///     precedence, parentheses, variable lookup, division by zero, and undefined
-///     variables that should return a <see cref="FormulaError"/> instead of throwing.
+///     Ten tests, two per method, chosen to cover the behavior that most easily
+///     goes wrong: comparing by canonical form (not the original string),
+///     safely handling <see langword="null"/> operands without throwing,
+///     operator precedence and parentheses, and the two error paths
+///     (division by zero, undefined variable) that return a
+///     <see cref="FormulaError"/> instead of throwing.
 ///   </para>
 /// </summary>
 [TestClass]

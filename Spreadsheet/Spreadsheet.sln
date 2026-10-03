@@ -8,6 +8,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DependencyGraph", "Dependen
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DependencyGraphTests", "DependencyGraphTests\DependencyGraphTests.csproj", "{49131FE0-2A26-4846-A3C7-D762BE4D613B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Spreadsheets", "..\..\..\OneDrive\文件\ps5\ps3\Spreadsheets\Spreadsheets.csproj", "{DA102404-0126-4370-BA9C-A1A9ECB639DB}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SpreadsheetTests", "..\..\..\OneDrive\文件\ps5\ps3\SpreadsheetTests\SpreadsheetTests.csproj", "{7048B05E-FD3F-4ED0-93C5-C043D02167EF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,5 +34,13 @@ Global
 		{49131FE0-2A26-4846-A3C7-D762BE4D613B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{49131FE0-2A26-4846-A3C7-D762BE4D613B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{49131FE0-2A26-4846-A3C7-D762BE4D613B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DA102404-0126-4370-BA9C-A1A9ECB639DB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DA102404-0126-4370-BA9C-A1A9ECB639DB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DA102404-0126-4370-BA9C-A1A9ECB639DB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DA102404-0126-4370-BA9C-A1A9ECB639DB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7048B05E-FD3F-4ED0-93C5-C043D02167EF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7048B05E-FD3F-4ED0-93C5-C043D02167EF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7048B05E-FD3F-4ED0-93C5-C043D02167EF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7048B05E-FD3F-4ED0-93C5-C043D02167EF}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

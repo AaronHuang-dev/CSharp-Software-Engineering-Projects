@@ -7,12 +7,15 @@
 //     - Updated return types
 //     - Updated documentation
 // <authors> Wei an Huang </authors>
-// <date> 2026-09-29 </date>
+// <date> 2026-10-05 </date>
 
 namespace Spreadsheets;
 
 using Formula;
 using DependencyGraph;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 /// <summary>
@@ -31,6 +34,26 @@ public class CircularException : Exception
 /// </summary>
 public class InvalidNameException : Exception
 {
+}
+
+/// <summary>
+/// <para>
+///   Thrown to indicate that a read or write attempt has failed with
+///   an expected error message informing the user of what went wrong.
+/// </para>
+/// </summary>
+public class SpreadsheetReadWriteException : Exception
+{
+    /// <summary>
+    ///   <para>
+    ///     Creates the exception with a message defining what went wrong.
+    ///   </para>
+    /// </summary>
+    /// <param name="msg"> An informative message to the user. </param>
+    public SpreadsheetReadWriteException(string msg)
+    : base(msg)
+    {
+    }
 }
 
 /// <summary>
@@ -66,8 +89,7 @@ public class InvalidNameException : Exception
 /// <para>
 ///     The <b>value</b> of a cell can be (1) a string, (2) a double, or (3) a FormulaError.
 ///     (By analogy, the value of an Excel cell is what is displayed in that cell's position
-///     in the grid.) We are not concerned with cell values yet, only with their contents,
-///     but for context:
+///     in the grid.)
 /// </para>
 /// <list type="number">
 ///   <item>If a cell's contents is a string, its value is that string.</item>
@@ -75,8 +97,10 @@ public class InvalidNameException : Exception
 ///   <item>
 ///     <para>
 ///       If a cell's contents is a Formula, its value is either a double or a FormulaError,
-///       as reported by the Evaluate method of the Formula class.  For this assignment,
-///       you are not dealing with values yet.
+///       as reported by the Evaluate method of the Formula class.  The value of a Formula,
+///       of course, can depend on the values of variables.  The value of a variable is the
+///       value of the spreadsheet cell it names (if that cell's value is a double) or
+///       is undefined (otherwise).
 ///     </para>
 ///   </item>
 /// </list>
@@ -99,6 +123,18 @@ public class Spreadsheet
     private static readonly Regex CellNamePattern = new(@"^[a-zA-Z]+\d+$", RegexOptions.Compiled);
 
     /// <summary>
+    ///   Options used when writing a spreadsheet to disk.  Indented output matches
+    ///   the human-readable format shown in the assignment specification, and the
+    ///   relaxed encoder keeps formula characters such as '+' readable (e.g. "=A1+2"
+    ///   rather than "=A1\u002B2").
+    /// </summary>
+    private static readonly JsonSerializerOptions SaveOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>
     ///   Tracks, for every non-empty cell, the relationship "dependent cell's formula
     ///   references dependee cell".  Concretely, for a pair (s, t) in this graph, t's
     ///   formula references s, i.e., t depends on s and s must be evaluated before t.
@@ -107,10 +143,89 @@ public class Spreadsheet
 
     /// <summary>
     ///   Maps every non-empty cell's normalized (upper-cased) name to the Cell object
-    ///   holding its contents.  A cell name that is not a key in this dictionary is,
-    ///   by definition, empty (its implied contents is the empty string).
+    ///   holding its contents and its (already computed) value.  A cell name that is
+    ///   not a key in this dictionary is, by definition, empty (its implied contents
+    ///   and value are both the empty string).
     /// </summary>
     private readonly Dictionary<string, Cell> cells = new();
+
+    /// <summary>
+    ///   Initializes a new instance of the <see cref="Spreadsheet"/> class in which
+    ///   every cell is empty.
+    /// </summary>
+    public Spreadsheet()
+    {
+        this.Changed = false;
+    }
+
+    /// <summary>
+    /// Constructs a spreadsheet using the saved data in the file referred to by
+    /// the given filename.
+    /// <see cref="Save(string)"/>
+    /// </summary>
+    /// <exception cref="SpreadsheetReadWriteException">
+    ///   Thrown if the file can not be loaded into a spreadsheet for any reason
+    /// </exception>
+    /// <param name="filename">The path to the file containing the spreadsheet to load</param>
+    public Spreadsheet(string filename)
+    {
+        try
+        {
+            string json = File.ReadAllText(filename);
+            SavedSpreadsheet? saved = JsonSerializer.Deserialize<SavedSpreadsheet>(json);
+
+            if (saved?.Cells is null)
+            {
+                throw new SpreadsheetReadWriteException($"The file \"{filename}\" does not contain a \"Cells\" object.");
+            }
+
+            foreach ((string name, SavedCell? savedCell) in saved.Cells)
+            {
+                if (savedCell?.StringForm is null)
+                {
+                    throw new SpreadsheetReadWriteException($"Cell \"{name}\" is missing its \"StringForm\".");
+                }
+
+                // Re-using the public API means every name is validated, every
+                // formula is parsed, cycles are detected, and values are computed,
+                // exactly as if a user had typed each cell in by hand.
+                this.SetContentsOfCell(name, savedCell.StringForm);
+            }
+        }
+        catch (SpreadsheetReadWriteException)
+        {
+            throw;
+        }
+        catch (Exception e)
+        {
+            throw new SpreadsheetReadWriteException($"Unable to load spreadsheet from \"{filename}\": {e.Message}");
+        }
+
+        // Loading is part of construction, so it does not count as a change.
+        this.Changed = false;
+    }
+
+    /// <summary>
+    /// True if this spreadsheet has been changed since it was
+    /// created or saved (whichever happened most recently),
+    /// False otherwise.
+    /// </summary>
+    public bool Changed { get; private set; }
+
+    /// <summary>
+    ///   <para>
+    ///     Return the value of the named cell, as defined by
+    ///     <see cref="GetCellValue(string)"/>.
+    ///   </para>
+    /// </summary>
+    /// <param name="name"> The cell in question. </param>
+    /// <returns>
+    ///   <see cref="GetCellValue(string)"/>
+    /// </returns>
+    /// <exception cref="InvalidNameException">
+    ///   If the provided name is invalid, throws an InvalidNameException.
+    /// </exception>
+    public object this[string name] => this.GetCellValue(name);
 
     /// <summary>
     ///   Provides a copy of the normalized names of all the cells in the spreadsheet
@@ -155,14 +270,161 @@ public class Spreadsheet
     }
 
     /// <summary>
+    ///   <para>
+    ///     Return the value of the named cell.
+    ///   </para>
+    /// </summary>
+    /// <param name="name"> The cell in question. </param>
+    /// <returns>
+    ///   Returns the value (as opposed to the contents) of the named cell.  The return
+    ///   value should be either a string, a double, or a CS3500.Formula.FormulaError.
+    /// </returns>
+    /// <exception cref="InvalidNameException">
+    ///   If the provided name is invalid, throws an InvalidNameException.
+    /// </exception>
+    public object GetCellValue(string name)
+    {
+        string normalizedName = NormalizeName(name);
+
+        // Values are computed eagerly whenever contents change, so this is just a lookup.
+        if (this.cells.TryGetValue(normalizedName, out Cell? cell))
+        {
+            return cell.Value;
+        }
+
+        return string.Empty;
+    }
+
+    /// <summary>
+    ///   <para>
+    ///     Set the contents of the named cell to be the provided string
+    ///     which will either represent (1) a string, (2) a number, or
+    ///     (3) a formula (based on the prepended '=' character).
+    ///   </para>
+    ///   <para>
+    ///     Rules of parsing the input string:
+    ///   </para>
+    ///   <list type="bullet">
+    ///     <item>
+    ///       <para>
+    ///         If 'content' parses as a double, the contents of the named
+    ///         cell becomes that double.
+    ///       </para>
+    ///     </item>
+    ///     <item>
+    ///         If the string does not begin with an '=', the contents of the
+    ///         named cell becomes 'content'.
+    ///     </item>
+    ///     <item>
+    ///       <para>
+    ///         If 'content' begins with the character '=', an attempt is made
+    ///         to parse the remainder of content into a Formula f using the Formula
+    ///         constructor.  There are then three possibilities:
+    ///       </para>
+    ///       <list type="number">
+    ///         <item>
+    ///           If the remainder of content cannot be parsed into a Formula, a
+    ///           CS3500.Formula.FormulaFormatException is thrown.
+    ///         </item>
+    ///         <item>
+    ///           Otherwise, if changing the contents of the named cell to be f
+    ///           would cause a circular dependency, a CircularException is thrown,
+    ///           and no change is made to the spreadsheet.
+    ///         </item>
+    ///         <item>
+    ///           Otherwise, the contents of the named cell becomes f.
+    ///         </item>
+    ///       </list>
+    ///     </item>
+    ///   </list>
+    /// </summary>
+    /// <returns>
+    ///   <para>
+    ///     The method returns a list consisting of the name plus the names
+    ///     of all other cells whose value depends, directly or indirectly,
+    ///     on the named cell. The order of the list should be any order
+    ///     such that if cells are re-evaluated in that order, their dependencies
+    ///     are satisfied by the time they are evaluated.
+    ///   </para>
+    ///   <example>
+    ///     For example, if name is A1, B1 contains A1*2, and C1 contains B1+A1, the
+    ///     list {A1, B1, C1} is returned.
+    ///   </example>
+    /// </returns>
+    /// <exception cref="InvalidNameException">
+    ///     If name is invalid, throws an InvalidNameException.
+    /// </exception>
+    /// <exception cref="CircularException">
+    ///     If a formula would result in a circular dependency, throws CircularException.
+    /// </exception>
+    public IList<string> SetContentsOfCell(string name, string content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+
+        string normalizedName = NormalizeName(name);
+
+        IList<string> cellsToRecalculate;
+        if (double.TryParse(content, out double number))
+        {
+            cellsToRecalculate = this.SetCellContents(normalizedName, number);
+        }
+        else if (content.StartsWith('='))
+        {
+            // The Formula constructor throws FormulaFormatException on bad syntax,
+            // before anything in the spreadsheet has been touched.
+            cellsToRecalculate = this.SetCellContents(normalizedName, new Formula(content[1..]));
+        }
+        else
+        {
+            cellsToRecalculate = this.SetCellContents(normalizedName, content);
+        }
+
+        // The returned list is already in a valid evaluation order, so
+        // recomputing in that order only touches the cells that can change.
+        foreach (string cellName in cellsToRecalculate)
+        {
+            this.Recalculate(cellName);
+        }
+
+        this.Changed = true;
+        return cellsToRecalculate;
+    }
+
+    /// <summary>
+    /// Saves this spreadsheet to a file
+    /// </summary>
+    /// <param name="filename"> The name (with path) of the file to save to.</param>
+    /// <exception cref="SpreadsheetReadWriteException">
+    ///   If there are any problems opening, writing, or closing the file,
+    ///   the method should throw a SpreadsheetReadWriteException with an
+    ///   explanatory message.
+    /// </exception>
+    public void Save(string filename)
+    {
+        Dictionary<string, SavedCell?> savedCells = new();
+        foreach ((string name, Cell cell) in this.cells)
+        {
+            savedCells[name] = new SavedCell { StringForm = cell.StringForm };
+        }
+
+        SavedSpreadsheet saved = new() { Cells = savedCells };
+
+        try
+        {
+            File.WriteAllText(filename, JsonSerializer.Serialize(saved, SaveOptions));
+        }
+        catch (Exception e)
+        {
+            throw new SpreadsheetReadWriteException($"Unable to save spreadsheet to \"{filename}\": {e.Message}");
+        }
+
+        this.Changed = false;
+    }
+
+    /// <summary>
     ///  Set the contents of the named cell to the given number.
     /// </summary>
-    ///
-    /// <exception cref="InvalidNameException">
-    ///   If the name is invalid, throw an InvalidNameException.
-    /// </exception>
-    ///
-    /// <param name="name"> The name of the cell. </param>
+    /// <param name="name"> The normalized name of the cell (already validated by the caller). </param>
     /// <param name="number"> The new contents of the cell. </param>
     /// <returns>
     ///   <para>
@@ -181,58 +443,45 @@ public class Spreadsheet
     ///     evaluated, followed by B1, followed by C1.
     ///   </para>
     /// </returns>
-    public IList<string> SetCellContents(string name, double number)
+    private IList<string> SetCellContents(string name, double number)
     {
-        string normalizedName = NormalizeName(name);
-
         // A number has no variables, so this cell no longer depends on anything.
-        this.dependencyGraph.ReplaceDependees(normalizedName, Enumerable.Empty<string>());
-        this.cells[normalizedName] = new Cell(number);
+        this.dependencyGraph.ReplaceDependees(name, Enumerable.Empty<string>());
+        this.cells[name] = new Cell(number);
 
-        return new List<string>(this.GetCellsToRecalculate(normalizedName));
+        return new List<string>(this.GetCellsToRecalculate(name));
     }
 
     /// <summary>
     ///   The contents of the named cell becomes the given text.
     /// </summary>
-    ///
-    /// <exception cref="InvalidNameException">
-    ///   If the name is invalid, throw an InvalidNameException.
-    /// </exception>
-    /// <param name="name"> The name of the cell. </param>
+    /// <param name="name"> The normalized name of the cell (already validated by the caller). </param>
     /// <param name="text"> The new contents of the cell. </param>
     /// <returns>
     ///   The same list as defined in <see cref="SetCellContents(string, double)"/>.
     /// </returns>
-    public IList<string> SetCellContents(string name, string text)
+    private IList<string> SetCellContents(string name, string text)
     {
-        ArgumentNullException.ThrowIfNull(text);
-
-        string normalizedName = NormalizeName(name);
-
         // Plain text has no variables, so this cell no longer depends on anything.
-        this.dependencyGraph.ReplaceDependees(normalizedName, Enumerable.Empty<string>());
+        this.dependencyGraph.ReplaceDependees(name, Enumerable.Empty<string>());
 
         if (text.Length == 0)
         {
             // Setting a cell's contents to the empty string makes it empty again,
             // so it should no longer be tracked as a non-empty cell.
-            this.cells.Remove(normalizedName);
+            this.cells.Remove(name);
         }
         else
         {
-            this.cells[normalizedName] = new Cell(text);
+            this.cells[name] = new Cell(text);
         }
 
-        return new List<string>(this.GetCellsToRecalculate(normalizedName));
+        return new List<string>(this.GetCellsToRecalculate(name));
     }
 
     /// <summary>
     ///   Set the contents of the named cell to the given formula.
     /// </summary>
-    /// <exception cref="InvalidNameException">
-    ///   If the name is invalid, throw an InvalidNameException.
-    /// </exception>
     /// <exception cref="CircularException">
     ///   <para>
     ///     If changing the contents of the named cell to be the formula would
@@ -240,40 +489,69 @@ public class Spreadsheet
     ///     change is made to the spreadsheet.
     ///   </para>
     /// </exception>
-    /// <param name="name"> The name of the cell. </param>
+    /// <param name="name"> The normalized name of the cell (already validated by the caller). </param>
     /// <param name="formula"> The new contents of the cell. </param>
     /// <returns>
     ///   The same list as defined in <see cref="SetCellContents(string, double)"/>.
     /// </returns>
-    public IList<string> SetCellContents(string name, Formula formula)
+    private IList<string> SetCellContents(string name, Formula formula)
     {
-        ArgumentNullException.ThrowIfNull(formula);
-
-        string normalizedName = NormalizeName(name);
-
         // Remember what this cell used to depend on so we can roll the
         // dependency graph back if the new formula would create a cycle.
-        List<string> oldDependees = new(this.dependencyGraph.GetDependees(normalizedName));
+        List<string> oldDependees = new(this.dependencyGraph.GetDependees(name));
 
-        this.dependencyGraph.ReplaceDependees(normalizedName, formula.GetVariables());
+        this.dependencyGraph.ReplaceDependees(name, formula.GetVariables());
 
         List<string> cellsToRecalculate;
         try
         {
-            cellsToRecalculate = new List<string>(this.GetCellsToRecalculate(normalizedName));
+            cellsToRecalculate = new List<string>(this.GetCellsToRecalculate(name));
         }
         catch (CircularException)
         {
             // Undo the dependency-graph change so the spreadsheet is left
             // exactly as it was before this call, per the method contract.
-            this.dependencyGraph.ReplaceDependees(normalizedName, oldDependees);
+            this.dependencyGraph.ReplaceDependees(name, oldDependees);
             throw;
         }
 
         // Only now, once we know the change is legal, do we actually store it.
-        this.cells[normalizedName] = new Cell(formula);
+        this.cells[name] = new Cell(formula);
 
         return cellsToRecalculate;
+    }
+
+    /// <summary>
+    ///   Recomputes the stored value of the named cell.  Only formula cells need
+    ///   work: a number's or a string's value is fixed when the cell is created,
+    ///   and an empty cell has no stored value at all.
+    /// </summary>
+    /// <param name="name"> The normalized name of the cell to recompute. </param>
+    private void Recalculate(string name)
+    {
+        if (this.cells.TryGetValue(name, out Cell? cell) && cell.Contents is Formula formula)
+        {
+            cell.Value = formula.Evaluate(this.LookupValue);
+        }
+    }
+
+    /// <summary>
+    ///   The lookup delegate handed to <see cref="Formula.Evaluate(Lookup)"/>.  A variable
+    ///   only has a numeric value when the cell it names currently holds a double value.
+    /// </summary>
+    /// <param name="name"> The normalized name of a cell referenced by a formula. </param>
+    /// <returns> The numeric value of the named cell. </returns>
+    /// <exception cref="ArgumentException">
+    ///   If the named cell is empty, holds a string, or holds a FormulaError.
+    /// </exception>
+    private double LookupValue(string name)
+    {
+        if (this.cells.TryGetValue(name, out Cell? cell) && cell.Value is double value)
+        {
+            return value;
+        }
+
+        throw new ArgumentException($"Cell {name} does not have a numeric value.");
     }
 
     /// <summary>
@@ -432,23 +710,82 @@ public class Spreadsheet
     }
 
     /// <summary>
-    ///   Represents a single non-empty cell in the spreadsheet: nothing more than
-    ///   a holder for that cell's contents (a string, a double, or a Formula).
+    ///   Represents a single non-empty cell in the spreadsheet: its contents
+    ///   (a string, a double, or a Formula) and its current value (a string,
+    ///   a double, or a FormulaError).
     /// </summary>
     private class Cell
     {
         /// <summary>
         ///   Initializes a new instance of the <see cref="Cell"/> class with the given contents.
+        ///   A string's or a number's value is simply the contents itself; a formula's
+        ///   value is filled in by the spreadsheet right after the cell is stored.
         /// </summary>
         /// <param name="contents"> The cell's contents: a string, a double, or a Formula. </param>
         public Cell(object contents)
         {
             this.Contents = contents;
+            this.Value = contents;
         }
 
         /// <summary>
         ///   Gets the contents of this cell: a string, a double, or a Formula.
         /// </summary>
         public object Contents { get; }
+
+        /// <summary>
+        ///   Gets or sets the value of this cell: a string, a double, or a FormulaError.
+        /// </summary>
+        public object Value { get; set; }
+
+        /// <summary>
+        ///   Gets the text a user would type to recreate this cell's contents:
+        ///   the string itself, the double's ToString(), or "=" followed by the formula.
+        /// </summary>
+        public string StringForm
+        {
+            get
+            {
+                if (this.Contents is Formula formula)
+                {
+                    // A formula is written back with its leading "=".
+                    return "=" + formula.ToString();
+                }
+                else if (this.Contents is double number)
+                {
+                    // A number is written with ToString(), so 5.0 becomes "5".
+                    return number.ToString();
+                }
+                else
+                {
+                    // The only other possible contents is a string.
+                    return (string)this.Contents;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    ///   The JSON shape of a saved spreadsheet: { "Cells": { "A1": { "StringForm": "5" }, ... } }.
+    /// </summary>
+    private class SavedSpreadsheet
+    {
+        /// <summary>
+        ///   Gets or sets the saved cells, keyed by normalized cell name.
+        /// </summary>
+        [JsonPropertyName("Cells")]
+        public Dictionary<string, SavedCell?>? Cells { get; set; }
+    }
+
+    /// <summary>
+    ///   The JSON shape of one saved cell: { "StringForm": "..." }.
+    /// </summary>
+    private class SavedCell
+    {
+        /// <summary>
+        ///   Gets or sets the text that recreates the cell when passed to SetContentsOfCell.
+        /// </summary>
+        [JsonPropertyName("StringForm")]
+        public string? StringForm { get; set; }
     }
 }

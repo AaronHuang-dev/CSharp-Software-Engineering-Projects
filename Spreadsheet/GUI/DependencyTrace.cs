@@ -1,7 +1,7 @@
 // <copyright file="DependencyTrace.cs" company="UofU-CS3500">
 // Copyright (c) 2024 UofU-CS3500. All rights reserved.
 // </copyright>
-// <authors> Wei an Huang </authors>
+// <authors> Wei an Huang and Yujie Chen</authors>
 // <date> 2026-10-26 </date>
 
 using Spreadsheets;

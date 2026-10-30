@@ -7,7 +7,7 @@
 //     - Updated return types
 //     - Updated documentation
 // <authors> Wei an Huang </authors>
-// <date> 2026-10-05 </date>
+// <date> 2026-10-26 </date>
 
 namespace Spreadsheets;
 
@@ -139,7 +139,11 @@ public class Spreadsheet
     ///   references dependee cell".  Concretely, for a pair (s, t) in this graph, t's
     ///   formula references s, i.e., t depends on s and s must be evaluated before t.
     /// </summary>
-    private readonly DependencyGraph dependencyGraph = new();
+    /// <remarks>
+    ///   Not readonly: <see cref="LoadFromJson(string)"/> swaps in a freshly built
+    ///   graph so that a failed load leaves this spreadsheet untouched.
+    /// </remarks>
+    private DependencyGraph dependencyGraph = new();
 
     /// <summary>
     ///   Maps every non-empty cell's normalized (upper-cased) name to the Cell object
@@ -147,7 +151,10 @@ public class Spreadsheet
     ///   not a key in this dictionary is, by definition, empty (its implied contents
     ///   and value are both the empty string).
     /// </summary>
-    private readonly Dictionary<string, Cell> cells = new();
+    /// <remarks>
+    ///   Not readonly, for the same reason as <see cref="dependencyGraph"/>.
+    /// </remarks>
+    private Dictionary<string, Cell> cells = new();
 
     /// <summary>
     ///   Initializes a new instance of the <see cref="Spreadsheet"/> class in which
@@ -169,14 +176,47 @@ public class Spreadsheet
     /// <param name="filename">The path to the file containing the spreadsheet to load</param>
     public Spreadsheet(string filename)
     {
+        string json;
         try
         {
-            string json = File.ReadAllText(filename);
+            json = File.ReadAllText(filename);
+        }
+        catch (Exception e)
+        {
+            throw new SpreadsheetReadWriteException($"Unable to read spreadsheet file \"{filename}\": {e.Message}");
+        }
+
+        // Loading is part of construction, so LoadFromJson leaves Changed false.
+        this.LoadFromJson(json);
+    }
+
+    /// <summary>
+    ///   Replaces the entire contents of this spreadsheet with the spreadsheet
+    ///   described by the given JSON string, in the same format that
+    ///   <see cref="GetJson"/> produces and <see cref="Save(string)"/> writes.
+    /// </summary>
+    /// <remarks>
+    ///   The JSON is first loaded into a separate, scratch spreadsheet.  Only if
+    ///   every cell loads successfully are this spreadsheet's cells and dependency
+    ///   graph replaced, so a bad JSON string leaves this spreadsheet unchanged.
+    ///   After a successful load, <see cref="Changed"/> is false.
+    /// </remarks>
+    /// <param name="json"> The JSON representation of a spreadsheet. </param>
+    /// <exception cref="SpreadsheetReadWriteException">
+    ///   Thrown if the JSON can not be turned into a spreadsheet for any reason
+    ///   (malformed JSON, missing fields, invalid names or formulas, circular dependencies, ...).
+    /// </exception>
+    public void LoadFromJson(string json)
+    {
+        Spreadsheet scratch = new();
+
+        try
+        {
             SavedSpreadsheet? saved = JsonSerializer.Deserialize<SavedSpreadsheet>(json);
 
             if (saved?.Cells is null)
             {
-                throw new SpreadsheetReadWriteException($"The file \"{filename}\" does not contain a \"Cells\" object.");
+                throw new SpreadsheetReadWriteException("The JSON does not contain a \"Cells\" object.");
             }
 
             foreach ((string name, SavedCell? savedCell) in saved.Cells)
@@ -189,7 +229,7 @@ public class Spreadsheet
                 // Re-using the public API means every name is validated, every
                 // formula is parsed, cycles are detected, and values are computed,
                 // exactly as if a user had typed each cell in by hand.
-                this.SetContentsOfCell(name, savedCell.StringForm);
+                scratch.SetContentsOfCell(name, savedCell.StringForm);
             }
         }
         catch (SpreadsheetReadWriteException)
@@ -198,10 +238,12 @@ public class Spreadsheet
         }
         catch (Exception e)
         {
-            throw new SpreadsheetReadWriteException($"Unable to load spreadsheet from \"{filename}\": {e.Message}");
+            throw new SpreadsheetReadWriteException($"Unable to load spreadsheet: {e.Message}");
         }
 
-        // Loading is part of construction, so it does not count as a change.
+        // Everything loaded, so it is now safe to replace this spreadsheet's state.
+        this.cells = scratch.cells;
+        this.dependencyGraph = scratch.dependencyGraph;
         this.Changed = false;
     }
 
@@ -241,6 +283,42 @@ public class Spreadsheet
         // the key set is exactly what is being asked for here.  A defensive copy is
         // returned so a caller cannot mutate our internal dictionary's key set.
         return new HashSet<string>(this.cells.Keys);
+    }
+
+    /// <summary>
+    ///   Returns the names of the cells whose formulas use the named cell directly
+    ///   (the named cell's direct dependents).  Added for the GUI's dependency
+    ///   highlighting (PS7).
+    /// </summary>
+    /// <example>
+    ///   If B1 contains =A1*2 and C1 contains =B1+A1, the cells using A1 are B1 and C1,
+    ///   and the only cell using B1 is C1.
+    /// </example>
+    /// <param name="name"> The cell in question, in any letter case. </param>
+    /// <returns> A new set of normalized names; empty if no formula uses the cell. </returns>
+    /// <exception cref="InvalidNameException"> If the name is invalid. </exception>
+    public ISet<string> GetCellsUsing(string name)
+    {
+        return new HashSet<string>(this.GetDirectDependents(NormalizeName(name)));
+    }
+
+    /// <summary>
+    ///   Returns the names of the cells that the named cell's formula uses directly
+    ///   (the named cell's direct dependees), whether or not those cells are empty.
+    ///   Added for the GUI's dependency highlighting (PS7).
+    /// </summary>
+    /// <example>
+    ///   If C1 contains =B1+A1, the cells used by C1 are A1 and B1.  A cell that does not
+    ///   contain a formula uses no cells.
+    /// </example>
+    /// <param name="name"> The cell in question, in any letter case. </param>
+    /// <returns> A new set of normalized names; empty if the cell has no formula. </returns>
+    /// <exception cref="InvalidNameException"> If the name is invalid. </exception>
+    public ISet<string> GetCellsUsedBy(string name)
+    {
+        // The pair (s, t) means "t's formula references s", so the dependees of a
+        // cell are exactly the variables of its formula.
+        return new HashSet<string>(this.dependencyGraph.GetDependees(NormalizeName(name)));
     }
 
     /// <summary>
@@ -401,17 +479,9 @@ public class Spreadsheet
     /// </exception>
     public void Save(string filename)
     {
-        Dictionary<string, SavedCell?> savedCells = new();
-        foreach ((string name, Cell cell) in this.cells)
-        {
-            savedCells[name] = new SavedCell { StringForm = cell.StringForm };
-        }
-
-        SavedSpreadsheet saved = new() { Cells = savedCells };
-
         try
         {
-            File.WriteAllText(filename, JsonSerializer.Serialize(saved, SaveOptions));
+            File.WriteAllText(filename, this.GetJson());
         }
         catch (Exception e)
         {
@@ -419,6 +489,28 @@ public class Spreadsheet
         }
 
         this.Changed = false;
+    }
+
+    /// <summary>
+    ///   Returns the JSON representation of this spreadsheet, i.e., exactly the text
+    ///   that <see cref="Save(string)"/> writes to a file:
+    ///   <c>{ "Cells": { "A1": { "StringForm": "5" }, ... } }</c>.
+    ///   Only non-empty cells are included.
+    /// </summary>
+    /// <remarks>
+    ///   This does not change <see cref="Changed"/>; nothing has been saved yet.
+    /// </remarks>
+    /// <returns> The JSON text describing this spreadsheet. </returns>
+    public string GetJson()
+    {
+        Dictionary<string, SavedCell?> savedCells = new();
+        foreach ((string name, Cell cell) in this.cells)
+        {
+            savedCells[name] = new SavedCell { StringForm = cell.StringForm };
+        }
+
+        SavedSpreadsheet saved = new() { Cells = savedCells };
+        return JsonSerializer.Serialize(saved, SaveOptions);
     }
 
     /// <summary>

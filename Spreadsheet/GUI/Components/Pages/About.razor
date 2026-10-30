@@ -1,0 +1,194 @@
+﻿@page "/"
+
+<PageTitle>About</PageTitle>
+
+<h1>CS 3500 Spreadsheet</h1>
+<p class="text-muted">PS7 &mdash; Wei an Huang and Yujie Chen &mdash; Fall 2026</p>
+
+<p>
+    Open the <a href="sheets">Spreadsheet</a> page (also in the menu on the left) to start with an
+    empty spreadsheet of 26 columns (A&ndash;Z) and 50 rows (1&ndash;50).
+</p>
+
+<h2>How to use it</h2>
+<ul>
+    <li>
+        <b>Selecting a cell.</b> There is always one selected cell; it starts at A1. Click any cell to select it.
+        The selected cell is outlined in dark blue on a yellow background, and its row and column headers are
+        highlighted.
+    </li>
+    <li>
+        <b>The cell bar.</b> Above the grid, <i>Cell</i> shows the selected cell's name and <i>Value</i> shows its
+        value (both read only). <i>Contents</i> shows what is stored in the cell and can be edited.
+    </li>
+    <li>
+        <b>Editing a cell.</b> After clicking a cell the cursor is already in the Contents box. Type the new contents
+        and press <kbd>Enter</kbd> (or click <i>Set</i>). Press <kbd>Esc</kbd> to throw the edit away. Selecting
+        another cell without pressing Enter also throws the edit away.
+        <ul>
+            <li>A number, e.g. <code>3.5</code>, is stored as a number (shown right-aligned).</li>
+            <li>Text that starts with <code>=</code>, e.g. <code>=A1*2 + B3</code>, is a formula.</li>
+            <li>Anything else is text. Clearing the box and pressing Enter empties the cell.</li>
+        </ul>
+    </li>
+    <li>
+        <b>Automatic updates.</b> When a cell changes, every cell that depends on it (directly or indirectly) is
+        recomputed and redrawn immediately.
+    </li>
+    <li>
+        <b>Cell names are case insensitive</b>: <code>=a1+b2</code> is the same as <code>=A1+B2</code>, and is
+        shown as <code>=A1+B2</code> once it has been set.
+    </li>
+    <li>
+        <b>Errors.</b> If an edit is rejected, a red message appears under the cell bar and nothing in the
+        spreadsheet changes. An edit is rejected when the formula is not valid (e.g. <code>=1++2</code>), when it
+        uses a cell outside the grid (e.g. <code>=AA1</code> or <code>=A51</code>), or when it would create a
+        circular dependency (e.g. A1 = <code>=B1</code> and B1 = <code>=A1</code>).
+        A valid formula whose value can not be computed (e.g. <code>=1/0</code>, or a formula that uses an empty or
+        text cell) is accepted: the cell shows <code>#ERROR</code> in red, and the Value box shows the reason.
+    </li>
+    <li>
+        <b>Saving.</b> Type a file name next to <i>Save</i> (default <code>Spreadsheet.sprd</code>) and click
+        <i>Save</i>; the browser downloads a JSON file.
+    </li>
+    <li>
+        <b>Loading.</b> Use the <i>Load</i> file chooser to pick a saved file. It replaces the current spreadsheet.
+        If the file can not be loaded (bad JSON, invalid formula, circular dependency, or a cell outside A1&ndash;Z50)
+        an error message is shown and the current spreadsheet is kept as it was. After loading, <i>Save</i> uses the
+        loaded file's name.
+    </li>
+    <li>
+        Refreshing the browser page starts a new, empty spreadsheet; save first.
+    </li>
+</ul>
+
+<h2>Additional feature: dependency highlighting</h2>
+<p>
+    In a spreadsheet with many formulas it is hard to see which cells feed into a number, or what will change if
+    you edit a cell. This spreadsheet shows it: whenever a cell is selected, the cells around it are colored by how
+    they are related to it (similar to Excel's "Trace Precedents / Trace Dependents").
+</p>
+<ul>
+    <li>
+        <span class="about-swatch" style="background:#9ec2ff"></span><b>Blue</b>: cells the selected cell
+        <i>uses</i> (they appear in its formula).
+        <span class="about-swatch" style="background:#dce8ff"></span>Light blue: cells it uses only through other
+        cells.
+    </li>
+    <li>
+        <span class="about-swatch" style="background:#ffbf73"></span><b>Orange</b>: cells that <i>use</i> the
+        selected cell (their formulas mention it, so they change when it changes).
+        <span class="about-swatch" style="background:#ffe6c7"></span>Light orange: cells that use it only through
+        other cells.
+    </li>
+</ul>
+<p>How to use it:</p>
+<ul>
+    <li>
+        The <i>Dependencies</i> selector under the cell bar chooses <i>Off</i>, <i>Direct</i> (the default) or
+        <i>Direct + indirect</i>.
+    </li>
+    <li>
+        Next to it, "<i>B1 uses</i> &hellip; <i>used by</i> &hellip;" lists the same cells by name. Click a name to
+        jump to that cell (the grid scrolls to it), which lets you walk along a chain of formulas. At most 12 names are
+        listed per side, then "+N more"; all of them are still colored in the grid.
+    </li>
+    <li>
+        Empty cells used by a formula are highlighted too, which shows which cells still need a value when a formula
+        shows <code>#ERROR</code>.
+    </li>
+    <li>The colors update right after an edit or a load, because a new formula can change the dependencies.</li>
+</ul>
+<p>How it works (where to look in the code):</p>
+<ul>
+    <li>
+        <code>Spreadsheet.GetCellsUsing(name)</code> and <code>Spreadsheet.GetCellsUsedBy(name)</code> are two new
+        public methods in the model. They return copies of the direct dependents and direct dependees from the
+        spreadsheet's <code>DependencyGraph</code>, so the GUI can not change the graph. Unit tests are in
+        <code>SpreadsheetTests</code>.
+    </li>
+    <li>
+        <code>GUI/DependencyTrace.cs</code> does the tracing. <code>DependencyTrace.For</code> runs a breadth-first
+        search from the selected cell twice: once along "used by" edges (blue) and once along "using" edges (orange).
+        Cells found in the first step are direct, cells found later are indirect. Because the search is breadth-first,
+        a cell that is reachable both directly and through other cells is marked direct. The two searches never
+        overlap, since a cell that was both used by and using the selected cell would be a circular dependency, which
+        the spreadsheet does not allow. The result is an immutable object; <code>RoleOf(name)</code> gives each
+        cell's <code>TraceRole</code>.
+    </li>
+    <li>
+        In <code>SpreadsheetPage.razor.cs</code>, <code>UpdateTrace()</code> recomputes the trace when the selection,
+        the spreadsheet or the selector changes. <code>CellCssClass</code> turns each cell's role into a CSS class
+        (<code>TraceCssClass</code>), and <code>GoToCell</code> handles clicks on a name.
+    </li>
+    <li>
+        <code>TraceNameList.razor</code> is a small component that shows one side of the name list; the page uses it
+        twice. The colors are defined once in <code>SpreadsheetPage.razor</code> as a CSS variable per role, used by the
+        grid cells, the name buttons and the legend. <code>scrollCellIntoView</code> in
+        <code>wwwroot/spreadsheet.js</code> scrolls the grid.
+    </li>
+    <li>
+        Cost: each trace visits every related cell once, and the grid has at most 1300 cells, so it is instant. No
+        extra libraries are used.
+    </li>
+</ul>
+
+<h2>Design decisions</h2>
+<ul>
+    <li>
+        <b>Model / view / controller.</b> The <code>Spreadsheet</code> class (from PS6) is the model and knows nothing
+        about the GUI. <code>SpreadsheetPage.razor</code> is the view. <code>SpreadsheetPage.razor.cs</code> is the
+        controller: it handles clicks and key presses, calls the model, and copies values into
+        <code>CellsBackingStore</code>, the array the grid is drawn from.
+    </li>
+    <li>
+        <b>Only changed cells are redrawn.</b> <code>SetContentsOfCell</code> already returns the edited cell and
+        all of its dependents in a valid recalculation order, so the GUI updates exactly those entries of
+        <code>CellsBackingStore</code> (in <code>RefreshCell</code>) instead of re-reading all 1300 cells after every
+        edit.
+    </li>
+    <li>
+        <b>The grid size is enforced by the GUI, not the model.</b> <code>Spreadsheet</code> still allows any name
+        such as <code>AA1</code> or <code>A100</code>, because the size of the grid is a property of this view.
+        <code>TryGetCoordinates</code> is the one place that decides whether a name is on the grid; it is used to
+        check formulas before they reach the model, to check loaded files, and to map names to grid positions.
+    </li>
+    <li>
+        <b>A failed load never destroys work.</b> The two new <code>Spreadsheet</code> methods are
+        <code>GetJson()</code> (the text <code>Save</code> writes; <code>Save</code> now calls it) and
+        <code>LoadFromJson(json)</code> (the old file constructor's logic; the constructor now reads the file and
+        calls it). <code>LoadFromJson</code> builds a scratch spreadsheet and only swaps it in if every cell loads.
+        The page also loads into a new <code>Spreadsheet</code> and checks it against the grid before replacing the
+        current one.
+    </li>
+    <li>
+        <b>Explicit commit.</b> Contents are only set on Enter or <i>Set</i>, never when the box loses focus.
+        Otherwise clicking another cell would set the old cell and immediately hide any error message.
+    </li>
+    <li>
+        <b>Contents box binding.</b> The box is bound with <code>@@bind:event="oninput"</code>, so the text is
+        already up to date when the Enter key event arrives (the default <code>onchange</code> binding would arrive
+        after it).
+    </li>
+    <li>
+        <b>JavaScript helpers in a static file.</b> The handout's <code>&lt;script&gt;</code> block was moved from
+        <code>SpreadsheetPage.razor</code> to <code>wwwroot/spreadsheet.js</code>, loaded once in
+        <code>App.razor</code>. Blazor's enhanced navigation does not run scripts inside page content, so after
+        going from this page to the spreadsheet through the menu, <code>downloadFile</code> and
+        <code>focusElement</code> did not exist, so Save and focusing the Contents box failed.
+    </li>
+    <li>
+        Values are shown with <code>double.ToString()</code>, so the grid shows the exact value the model computed.
+    </li>
+</ul>
+
+<style>
+    .about-swatch {
+        display: inline-block;
+        width: 0.9rem;
+        height: 0.9rem;
+        margin-right: 0.3rem;
+        vertical-align: middle;
+        border: 1px solid rgba(0, 0, 0, 0.25);
+    }
+</style>

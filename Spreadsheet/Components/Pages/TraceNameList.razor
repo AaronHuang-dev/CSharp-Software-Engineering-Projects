@@ -1,0 +1,29 @@
+@namespace GUI.Components.Pages
+
+@* Shows one side of the dependency bar ("uses" or "used by") as clickable cell names. *@
+
+@if ( Direct.Count == 0 && Indirect.Count == 0 )
+{
+    <span class="text-muted">@EmptyText</span>
+}
+else
+{
+    @foreach ( string name in ShownDirect )
+    {
+        <button type="button" class="trace-chip @DirectCss" title="Go to @name" @onclick="() => OnNameClicked.InvokeAsync(name)">@name</button>
+    }
+
+    @if ( ShownIndirect.Count > 0 )
+    {
+        <span class="text-muted ms-1 me-1">indirectly:</span>
+        @foreach ( string name in ShownIndirect )
+        {
+            <button type="button" class="trace-chip @IndirectCss" title="Go to @name" @onclick="() => OnNameClicked.InvokeAsync(name)">@name</button>
+        }
+    }
+
+    @if ( HiddenCount > 0 )
+    {
+        <span class="text-muted ms-1">+@HiddenCount more</span>
+    }
+}

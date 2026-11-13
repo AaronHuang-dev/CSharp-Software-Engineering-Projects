@@ -1,7 +1,7 @@
 // <copyright file="TraceNameList.razor.cs" company="UofU-CS3500">
 // Copyright (c) 2024 UofU-CS3500. All rights reserved.
 // </copyright>
-// <authors> Matto Zhang </authors>
+// <authors> Wei an Huang </authors>
 // <date> 2026-10-26 </date>
 
 using Microsoft.AspNetCore.Components;

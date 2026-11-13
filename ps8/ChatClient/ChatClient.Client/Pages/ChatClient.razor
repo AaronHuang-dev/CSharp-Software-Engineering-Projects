@@ -1,0 +1,212 @@
+﻿@page "/chatclient"
+@rendermode InteractiveServer
+@using Networking
+@implements IDisposable
+
+
+<PageTitle>Chat Client</PageTitle>
+
+<h1>Chat Client</h1>
+
+<div id="ConnectionInputs">
+    <div class="input-row">
+        <label for="url"> Server Address: </label>
+        <input id="url" disabled="@_network.IsConnected" type="text" @bind="_serverNameOrAddress" />
+        <label for="url"> Port: </label>
+        <input id="port" disabled="@_network.IsConnected" type="number" @bind="_serverPort" class="port" />
+        @if ( _network.IsConnected )
+        {
+            <button class="btn btn-primary" @onclick="DisconnectFromServer">Disconnect</button>
+        }
+        else
+        {
+            <button class="btn btn-primary" @onclick="ConnectToServer">Connect</button>
+        }
+    </div>
+
+
+    @{
+        bool disconnected = !_network.IsConnected;
+        string grayedOut = disconnected ? "grayedOut" : string.Empty;
+    }
+
+    <div class="input-row">
+        <label for="message"> Chat: </label>
+        <input id="message" class="@grayedOut" disabled="@(disconnected)" type="text"
+               placeholder="@(_hasSentName ? "Type a message and press Enter" : "Your first message is your name")"
+               @bind="_outgoingMessage" @bind:after="SendOutgoingMessage" />
+    </div>
+    <div class="input-row">
+        <div class="input-col">
+            <div id="Messages" class="container @grayedOut">
+                @lock (_allMessages) 
+                {
+                    foreach (var line in _allMessages) 
+                    { 
+                        <span class="themClass">
+                            @line
+                        </span>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@code
+{
+    /// <summary>
+    /// Default server name
+    /// </summary>
+    private string _serverNameOrAddress = "localhost";
+
+    /// <summary>
+    /// Default server port
+    /// </summary>
+    private int _serverPort = 11000;
+
+    /// <summary>
+    /// The text currently typed in the chat box (cleared after it is sent)
+    /// </summary>
+    private string _outgoingMessage = string.Empty;
+
+    /// <summary>
+    /// Whether the user has already sent their first message (their name) on this connection
+    /// </summary>
+    private bool _hasSentName;
+
+    /// <summary>
+    /// The NetworkConnection object representing a connection with the server
+    /// </summary>
+    private NetworkConnection _network = null!;
+
+    /// <summary>
+    /// The string shown in the message display area, representing all messages seen
+    /// </summary>
+    private string MessageDisplayTextAreaData
+    {
+        get
+        {
+            return string.Join( "\n", _allMessages );
+        }
+    }
+
+    /// <summary>
+    /// All the messages seen by the server
+    /// </summary>
+    private readonly List<string> _allMessages = new();
+
+
+    /// <summary>
+    /// Disconnect the network object from the server.
+    /// </summary>
+    private void DisconnectFromServer()
+    {
+        _network.Disconnect();
+    }
+
+    /// <summary>
+    /// Handler for the connect button
+    /// Attempt to connect to the server, then start an asynchronous loop
+    /// to receive and display messages.
+    /// </summary>
+    private void ConnectToServer()
+    {
+        try
+        {
+            _network.Connect( _serverNameOrAddress, _serverPort );
+            _hasSentName = false;
+
+            // Communicating with the server needs to be asynchronous so that the UI thread 
+            // can continue drawing.
+            new Thread( () =>
+            {
+                while ( _network.IsConnected )
+                {
+                    try
+                    {
+                        var message = _network.ReadLine();
+
+                        message = $"{DateTime.Now:HH:mm tt} - {message}";
+                        lock (_allMessages)
+                        {
+                            _allMessages.Insert( 0, message );
+                        }
+
+                        // Since we are changing the UI from another thread, we need to 
+                        // use the dispatcher for StateHasChanged
+                        InvokeAsync( StateHasChanged );
+                    }
+                    catch
+                    {
+                        // ReadLine has already disconnected _network, so the loop ends.
+                        AddStatus( "Disconnected from the server." );
+                    }
+                }
+            } ) { IsBackground = true }.Start();
+        }
+        catch ( Exception e )
+        {
+            AddStatus( $"Could not connect to {_serverNameOrAddress}:{_serverPort} ({e.Message})" );
+        }
+
+    }
+
+    /// <summary>
+    ///   When the user types a message and presses enter, send the message
+    ///   to the server, then clear the chat box.
+    /// </summary>
+    private void SendOutgoingMessage()
+    {
+        if ( string.IsNullOrEmpty( _outgoingMessage ) )
+        {
+            return;
+        }
+
+        try
+        {
+            _network.Send( _outgoingMessage );
+            _hasSentName = true;
+        }
+        catch ( InvalidOperationException )
+        {
+            AddStatus( "Message not sent: the connection to the server was lost." );
+        }
+
+        _outgoingMessage = string.Empty;
+    }
+
+    /// <summary>
+    ///   Show a status line (not a chat message) at the top of the message list
+    ///   and redraw. Safe to call from any thread.
+    /// </summary>
+    /// <param name="text"> The status to show. </param>
+    private void AddStatus( string text )
+    {
+        lock ( _allMessages )
+        {
+            _allMessages.Insert( 0, $"{DateTime.Now:HH:mm tt} - *** {text} ***" );
+        }
+
+        InvokeAsync( StateHasChanged );
+    }
+
+    /// <summary>
+    ///   Create a default network object
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _network = new();
+    }
+
+    /// <summary>
+    ///   Called when the page goes away (tab closed or navigated away): close the
+    ///   connection, so the server does not keep a "ghost" client.
+    /// </summary>
+    public void Dispose()
+    {
+        _network.Disconnect();
+    }
+}

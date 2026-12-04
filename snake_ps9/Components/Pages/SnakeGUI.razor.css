@@ -1,0 +1,12 @@
+/* CS 3500 PS9 | Authors: Wei an Huang, Yujie-Chen */
+.connection-bar { font-size: 0.875rem; }
+.connection-bar input { width: 150px; }
+.connection-bar input[type=number] { width: 85px; }
+.snake-canvas ::deep canvas { display: block; max-width: 100%; height: auto; }
+.game-layout { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.snake-canvas { position: relative; width: 1000px; overflow: auto; flex: 1 1 650px; max-width: 1000px; min-width: 0; }
+.game-sidebar { flex: 0 1 240px; min-width: 190px; max-width: 100%; font-size: .875rem; overflow-wrap: anywhere; }
+.game-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.28); display: grid; place-items: center; pointer-events: none; }
+.game-overlay .card { max-width: 85%; }
+.player-dot { display:inline-block; width: 10px; height: 10px; border: 1px solid #888; border-radius: 50%; margin-right: 5px; }
+.event-log { max-height: 180px; overflow-y: auto; }

@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="GUI/GUI.csproj" />
+  <Project Path="Networking/Networking.csproj" />
+  <Project Path="SnakeCore/SnakeCore.csproj" />
+  <Project Path="SnakeCoreTests/SnakeCoreTests.csproj" />
+</Solution>

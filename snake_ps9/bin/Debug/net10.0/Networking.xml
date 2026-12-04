@@ -1,0 +1,179 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Networking</name>
+    </assembly>
+    <members>
+        <member name="T:Networking.NetworkConnection">
+            <summary>
+              Wraps the StreamReader/Writer/TcpClient together so we
+              don't have to keep creating all three for network actions.
+              <para>
+                Thread safety: one thread may be blocked in <see cref="M:Networking.NetworkConnection.ReadLine"/> while other
+                threads call <see cref="M:Networking.NetworkConnection.Send(System.String)"/>, <see cref="M:Networking.NetworkConnection.Disconnect"/> or <see cref="P:Networking.NetworkConnection.IsConnected"/>.
+                Concurrent calls to <see cref="M:Networking.NetworkConnection.Send(System.String)"/> are serialized, so lines are never interleaved.
+                Only one thread at a time should call <see cref="M:Networking.NetworkConnection.ReadLine"/>.
+              </para>
+            </summary>
+        </member>
+        <member name="F:Networking.NetworkConnection._stateLock">
+            <summary>
+              Guards replacing or closing <see cref="F:Networking.NetworkConnection._tcpClient"/>, <see cref="F:Networking.NetworkConnection._reader"/>,
+              and <see cref="F:Networking.NetworkConnection._writer"/>. Never held while blocked waiting for the network
+              (except inside <see cref="M:Networking.NetworkConnection.Connect(System.String,System.Int32)"/>), so <see cref="M:Networking.NetworkConnection.Disconnect"/> can always
+              close a connection that another thread is reading from.
+            </summary>
+        </member>
+        <member name="F:Networking.NetworkConnection._sendLock">
+            <summary>
+              Ensures only one thread writes to <see cref="F:Networking.NetworkConnection._writer"/> at a time.
+              StreamWriter is not thread safe; without this, two simultaneous sends
+              could interleave their characters on the wire.
+            </summary>
+        </member>
+        <member name="F:Networking.NetworkConnection._tcpClient">
+            <summary>
+              The connection/socket abstraction
+            </summary>
+        </member>
+        <member name="F:Networking.NetworkConnection._reader">
+            <summary>
+              Reading end of the connection
+            </summary>
+        </member>
+        <member name="F:Networking.NetworkConnection._writer">
+            <summary>
+              Writing end of the connection
+            </summary>
+        </member>
+        <member name="M:Networking.NetworkConnection.#ctor(System.Net.Sockets.TcpClient)">
+            <summary>
+              Initializes a new instance of the <see cref="T:Networking.NetworkConnection"/> class.
+              <para>
+                Create a network connection object.
+              </para>
+            </summary>
+            <param name="tcpClient">
+              An already existing TcpClient
+            </param>
+        </member>
+        <member name="M:Networking.NetworkConnection.#ctor">
+            <summary>
+              Initializes a new instance of the <see cref="T:Networking.NetworkConnection"/> class.
+              <para>
+                Create a network connection object.  The tcpClient will be unconnected at the start.
+              </para>
+            </summary>
+        </member>
+        <member name="P:Networking.NetworkConnection.IsConnected">
+            <summary>
+            Gets a value indicating whether the socket is connected.
+            </summary>
+        </member>
+        <member name="M:Networking.NetworkConnection.Connect(System.String,System.Int32)">
+            <summary>
+              Try to connect to the given host:port.
+              <para>
+                A fresh TcpClient is created for every call, so the same NetworkConnection can
+                be reconnected after <see cref="M:Networking.NetworkConnection.Disconnect"/> (a disposed TcpClient cannot be reused).
+              </para>
+            </summary>
+            <param name="host"> The URL or IP address, e.g., www.cs.utah.edu, or  127.0.0.1. </param>
+            <param name="port"> The port, e.g., 11000. </param>
+            <exception cref="T:System.InvalidOperationException"> If this object is already connected. </exception>
+            <exception cref="T:System.Net.Sockets.SocketException"> If the server cannot be reached. </exception>
+        </member>
+        <member name="M:Networking.NetworkConnection.Send(System.String)">
+            <summary>
+              Send a message to the remote server.  If the <paramref name="message"/> contains
+              new lines, these will be treated on the receiving side as multiple messages.
+              This method should attach a newline to the end of the <paramref name="message"/>
+              (by using WriteLine).
+              If this operation can not be completed (e.g. because this NetworkConnection is not
+              connected), throw an InvalidOperationException.
+            </summary>
+            <param name="message"> The string of characters to send. </param>
+        </member>
+        <member name="M:Networking.NetworkConnection.ReadLine">
+            <summary>
+              Read a message from the remote side of the connection.  The message will contain
+              all characters up to the first new line. See <see cref="M:Networking.NetworkConnection.Send(System.String)"/>.
+              If this operation can not be completed (e.g. because this NetworkConnection is not
+              connected), throw an InvalidOperationException.
+              <para>
+                When the remote side closes the connection, this object is disconnected
+                (so <see cref="P:Networking.NetworkConnection.IsConnected"/> becomes false) before the exception is thrown.
+                Callers that loop "while IsConnected" therefore stop instead of spinning forever.
+              </para>
+            </summary>
+            <returns> The contents of the message. </returns>
+        </member>
+        <member name="M:Networking.NetworkConnection.Disconnect">
+            <summary>
+              If connected, disconnect the connection and clean
+              up (dispose) any streams.
+              Safe to call more than once and from any thread.
+            </summary>
+        </member>
+        <member name="M:Networking.NetworkConnection.Dispose">
+            <summary>
+              Automatically called with a using statement (see IDisposable)
+            </summary>
+        </member>
+        <member name="M:Networking.NetworkConnection.OpenStreams">
+            <summary>
+              Create the reader and writer on top of the (connected) TcpClient's stream.
+              Caller must hold <see cref="F:Networking.NetworkConnection._stateLock"/> or be the constructor.
+            </summary>
+        </member>
+        <member name="M:Networking.NetworkConnection.CloseAll">
+            <summary>
+              Close the socket and dispose the streams. Caller must hold <see cref="F:Networking.NetworkConnection._stateLock"/>.
+              <para>
+                The TcpClient is closed first: that wakes up any thread blocked in
+                <see cref="M:Networking.NetworkConnection.ReadLine"/> or <see cref="M:Networking.NetworkConnection.Send(System.String)"/> so it can fail and finish.
+              </para>
+            </summary>
+        </member>
+        <member name="M:Networking.NetworkConnection.DisconnectIfCurrent(System.Net.Sockets.TcpClient)">
+            <summary>
+              Disconnect, but only if <paramref name="client"/> is still the current connection.
+              A ReadLine/Send that fails on an old connection must not close a newer one
+              that was opened (by <see cref="M:Networking.NetworkConnection.Connect(System.String,System.Int32)"/>) in the meantime.
+            </summary>
+            <param name="client"> The TcpClient that the failed operation was using. </param>
+        </member>
+        <member name="T:Networking.Server">
+            <summary>
+              Represents a server task that waits for connections on a given
+              port and calls the provided delegate when a connection is made.
+            </summary>
+        </member>
+        <member name="M:Networking.Server.StartServer(System.Action{Networking.NetworkConnection},System.Int32)">
+            <summary>
+              Wait on a TcpListener for new connections. Alert the main program
+              via a callback (delegate) mechanism.
+              <para>
+                The listener is started before this method returns (so a port that is already
+                in use is reported to the caller right away), then connections are accepted on
+                a background thread. This method does not block; the caller is responsible
+                for keeping the program alive (see ChatServer's Main).
+              </para>
+            </summary>
+            <param name="handleConnect">
+              Handler for what the user wants to do when a connection is made.
+              This should be run asynchronously via a new thread.
+            </param>
+            <param name="port"> The port (e.g., 11000) to listen on. </param>
+            <exception cref="T:System.Net.Sockets.SocketException"> If the port cannot be listened on (e.g., already in use). </exception>
+        </member>
+        <member name="M:Networking.Server.AcceptLoop(System.Net.Sockets.TcpListener,System.Action{Networking.NetworkConnection})">
+            <summary>
+              Accept clients forever, giving each one its own thread so that a client
+              that is waiting for input never prevents other clients from connecting.
+            </summary>
+            <param name="listener"> A started listener. </param>
+            <param name="handleConnect"> The user's per-connection handler. </param>
+        </member>
+    </members>
+</doc>
